@@ -52,6 +52,7 @@ nav { display: flex; gap: 22px; }
 .home nav a { display: grid; place-items: center; width: 48px; height: 48px; }
 .home nav svg { width: 25px; height: 25px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .home nav a:focus-visible { outline-color: #fff; outline-offset: -4px; }
+.home .add { position: absolute; z-index: 1; bottom: calc(13px + env(safe-area-inset-bottom)); padding: 12px 20px; font-size: 13px; line-height: 20px; color: var(--soft); text-decoration: none; }
 @media (max-height: 560px) { .press { top: 70%; scale: .8; } }
 
 /* 昨日：3本を細い線で分ける */
@@ -146,6 +147,14 @@ dialog > div { padding: 24px 20px 20px; }
 #ask { font-size: 20px; line-height: 1.5; margin-bottom: 6px; word-break: auto-phrase; }
 .choice { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 22px; }
 .quiet { background: none; color: var(--ink); border: 1px solid #555; }
+
+/* ホーム画面への追加のしかた */
+.how { list-style: none; padding: 0; margin-top: 18px; border-bottom: 1px solid var(--line); }
+.how li { display: flex; align-items: center; gap: 18px; padding: 18px 0; border-top: 1px solid var(--line); }
+.how svg { flex: none; width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.how b { display: block; font-size: 18px; font-weight: 600; line-height: 1.5; word-break: auto-phrase; }
+.how small { display: block; font-size: 14px; line-height: 1.6; color: var(--soft); word-break: auto-phrase; }
+.first { margin-top: 16px; }
 
 /* 低い画面では、余白と見出しから先に詰める */
 @media (max-height: 700px) {

@@ -105,7 +105,42 @@ async function homeView(date) {
       h('span', { class: 'name' }, index.fields[a.field].name),
       h('h2', {}, a.title)),
     h('span', { class: 'press', 'aria-hidden': 'true' }, 'tap'),
-    h('nav', {}, h('a', { href: '#/settings', 'aria-label': '設定' }, icon(GEAR)), h('a', { href: '#/past', 'aria-label': '昨日の3つ' }, icon(CLOCK))));
+    h('nav', {}, h('a', { href: '#/settings', 'aria-label': '設定' }, icon(GEAR)), h('a', { href: '#/past', 'aria-label': '昨日の3つ' }, icon(CLOCK))),
+    !installed && h('a', { class: 'add', href: '#/add' }, 'ホーム画面に追加'));
+}
+
+// ホーム画面への追加のしかた。使っている端末に合わせて出す
+const SHARE = '<path d="M12 14.5V3M8 6.8 12 3l4 3.8M8.5 10H6v11h12V10h-2.5"/>';
+const PLUS = '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8.5v7M8.5 12h7"/>';
+const DOTS = '<path d="M12 5.5v.01M12 12v.01M12 18.5v.01" stroke-width="3.2"/>';
+const DONE = '<path d="m5 12.5 4.5 4.5L19 7.5"/>';
+let installer; // Android の Chrome は、ボタンひとつで追加できる
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installer = e; });
+function addView() {
+  const ua = navigator.userAgent;
+  const apple = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  const android = /Android/.test(ua);
+  const inside = /\bLine\/|Instagram|FBAN|FBAV|Twitter/.test(ua); // ほかのアプリの中の画面からは追加できない
+  const step = (mark, text, small) => h('li', {}, icon(mark), h('div', {}, h('b', {}, text), h('small', {}, small)));
+  const steps = android ? [
+    step(DOTS, 'メニューを押す', '画面の右上にある、点が3つのボタンです。'),
+    step(PLUS, '「ホーム画面に追加」を選ぶ', '「アプリをインストール」と出ることもあります。'),
+    step(DONE, '「追加」か「インストール」を押す', 'ホーム画面にアイコンができます。'),
+  ] : [
+    step(SHARE, '共有ボタンを押す', '見あたらないときは、「…」などのメニューの中にあります。'),
+    step(PLUS, '「ホーム画面に追加」を選ぶ', '一覧を下へ送ると出てきます。'),
+    step(DONE, '「追加」を押す', '「Webアプリとして開く」が出たら、オンのままにします。'),
+  ];
+  return h('main', { class: 'page' }, header(), h('h1', {}, 'ホーム画面に追加'),
+    h('p', { class: 'note' }, `アイコンから、アプリのようにすぐ開けます。${apple || android ? (inside ? '' : '選んだ分野もそのままです。') : ''}`),
+    inside && h('p', { class: 'change first' }, h('b', {}, `先に、${android ? 'Chrome' : 'Safari'} で開き直してください。`), 'いまの画面からは追加できません。メニューの「ブラウザで開く」などから開けます。'),
+    !apple && !android && h('p', { class: 'change first' }, h('b', {}, 'スマホで、このページを開いてください。'), 'iPhone では、次の順に進みます。'),
+    installer ? h('button', { type: 'button', onclick: async () => {
+      const ask = installer;
+      installer = undefined; // 一度しか使えない
+      await ask.prompt();
+      location.hash = '#/';
+    } }, '追加する') : h('ol', { class: 'how' }, steps));
 }
 
 // 昨日の3本を並べる
@@ -287,6 +322,7 @@ async function render() {
     const [, page, arg] = location.hash.split('/');
     if (!state.choices.length || page === 'settings') view = settingsView();
     else if (page === 'a') view = await articleView(arg ?? '');
+    else if (page === 'add' && !installed) view = addView();
     else if (page === 'past') view = await pastView();
     else if (released().length) view = await homeView(released().at(-1));
     else view = h('main', { class: 'page' }, h('p', { class: 'logo' }, 'Today\'s Fuuun'), h('p', { class: 'note' }, '最初の記事を準備しています。'));
