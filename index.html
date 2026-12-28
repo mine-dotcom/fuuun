@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Today's Fuuun</title>
+<meta name="description" content="毎日3つの短い読み物で、知らない世界に少しだけ出会う。">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Fuuun">
+<script>
+// 選んだ分野の manifest を、読み込みの最初に決める（app.js の handOver を参照）
+(() => {
+  let field;
+  try { field = localStorage.getItem('fuun-field'); } catch { /* 保存できない環境 */ }
+  const link = document.createElement('link');
+  link.rel = 'manifest';
+  link.href = field ? `manifest-${field}.webmanifest` : 'manifest.webmanifest';
+  document.head.append(link);
+})();
+</script>
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app"></div>
+<noscript>このアプリを使うには JavaScript を有効にしてください。</noscript>
+<script type="module" src="app.js"></script>
+</body>
+</html>

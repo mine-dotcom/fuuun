@@ -1,0 +1,337 @@
+const app = document.getElementById('app');
+const KINDS = [
+  { key: 'familiar', name: '馴染み' },
+  { key: 'near', name: '隣接' },
+  { key: 'far', name: '飛躍' },
+];
+
+function h(tag, props = {}, ...children) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (v !== false && v != null) el.setAttribute(k, v === true ? '' : v);
+  }
+  el.append(...children.flat().filter((c) => c != null && c !== false));
+  return el;
+}
+
+// 3本とまとめ、あわせて4ページのどこか
+const steps = (n) => h('div', { class: 'steps', role: 'img', 'aria-label': n > 3 ? 'まとめ' : `3本中${n}本目` }, [1, 2, 3, 4].map((i) => h('i', { class: i <= n ? 'on' : null })));
+
+// ---- 端末に残す設定 ----
+// choices: [{ from: 使いはじめる日, field: 分野 }] を日付順に。
+// 変更は翌日の分として足すので、今日と過去の3本は変わらない
+const KEY = 'fuun';
+let state = { choices: [] };
+try { state = { ...state, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { /* 初回か、保存できない環境 */ }
+// 分野を入れ替える前に選んだ人は、いちばん近い新しい分野へ引き継ぐ
+const MOVED = { nature: 'bio', math: 'science', philosophy: 'mind', language: 'wonder', life: 'wonder' };
+state.choices = state.choices.map((c) => ({ ...c, field: MOVED[c.field] ?? c.field }));
+// iPhone では、ホーム画面に追加するたびに記録が空の別アプリになる。
+// 選んだ分野を、追加に使われる manifest とアドレス（?f=分野）の両方に持たせて引きつぐ。
+// ふつうのブラウザで ?f= つきの共有リンクを開いた人には、自分で選んでもらう
+const installed = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+function inherit() {
+  const field = new URLSearchParams(location.search).get('f');
+  if (!installed || state.choices.length || !field || !Object.hasOwn(index.fields, field)) return;
+  state.choices = [{ from: today(), field }];
+  save();
+}
+function handOver() {
+  if (installed || !state.choices.length) return;
+  const field = baseFor(today());
+  try { localStorage.setItem('fuun-field', field); } catch { /* 保存できない環境 */ } // index.html が manifest を選ぶのに使う
+  const link = document.querySelector('link[rel=manifest]');
+  const href = `manifest-${field}.webmanifest`;
+  if (link.getAttribute('href') !== href) link.setAttribute('href', href);
+  const url = new URL(location.href);
+  if (url.searchParams.get('f') !== field) { url.searchParams.set('f', field); history.replaceState(null, '', url); }
+}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* 表示は続けられる */ } };
+
+// ---- 日付と記事 ----
+let index;
+const editions = new Map();
+const getJson = async (url) => {
+  const res = await fetch(url, { cache: 'no-cache' });
+  if (!res.ok) throw new Error(`${url}: ${res.status}`);
+  return res.json();
+};
+async function edition(date) {
+  if (!editions.has(date)) editions.set(date, await getJson(`data/${date}.json`));
+  return editions.get(date);
+}
+function today() {
+  const asked = index?.preview && new URLSearchParams(location.search).get('today');
+  return asked || new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo' }).format(new Date());
+}
+const released = () => index.dates.filter((d) => d <= today());
+const label = (date) => new Intl.DateTimeFormat('ja-JP', { timeZone: 'UTC', month: 'long', day: 'numeric', weekday: 'short' }).format(new Date(date + 'T00:00:00Z'));
+
+const shift = (date, days) => new Date(Date.parse(date + 'T00:00:00Z') + days * 864e5).toISOString().slice(0, 10);
+const tomorrow = () => shift(today(), 1);
+const yesterday = () => shift(today(), -1);
+const choiceFor = (date) => state.choices.findLast((c) => c.from <= date) ?? state.choices[0];
+const baseFor = (date) => choiceFor(date).field;
+const pending = () => state.choices.find((c) => c.from > today());
+// 読めるのは今日と昨日の3本だけ。昨日の分は、使いはじめた日より前なら出さない
+// （配信が止まっているときは、最新の日を今日の代わりにする）
+const readable = () => released().filter((d) => d === released().at(-1) || (d === yesterday() && d >= state.choices[0].from));
+
+// ---- 画面 ----
+// 表紙や昨日のページへ閉じる×
+const close = (href, name) => h('a', { class: 'close', href, 'aria-label': `閉じて${name}へ` });
+const header = () => h('header', {}, close('#/', '表紙'));
+
+// 表紙の右上に並べるマーク
+const icon = (shapes) => {
+  const box = document.createElement('div');
+  box.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${shapes}</svg>`;
+  return box.firstChild;
+};
+const GEAR = '<circle cx="12" cy="12" r="6.6"/><circle cx="12" cy="12" r="2.6"/>' + [0, 45, 90, 135, 180, 225, 270, 315].map((d) => `<path d="M12 5.4V2.6" transform="rotate(${d} 12 12)"/>`).join('');
+const CLOCK = '<circle cx="12" cy="12" r="9"/><path d="M12 6.8V12l3.4 2.2"/>';
+
+// ホーム：本の表紙。どこをタップしても1本目が開く
+async function homeView(date) {
+  const ed = await edition(date);
+  const a = ed.articles[baseFor(date)];
+  const late = date !== today();
+  return h('main', { class: 'home' },
+    h('h1', {}, 'Today\'s Fuuun'),
+    h('a', { class: 'cover', href: `#/a/${a.id}` },
+      late && h('span', { class: 'late' }, '今日の分は準備中です'),
+      h('span', { class: 'date' }, label(date)),
+      h('span', { class: 'name' }, index.fields[a.field].name),
+      h('h2', {}, a.title)),
+    h('span', { class: 'press', 'aria-hidden': 'true' }, 'tap'),
+    h('nav', {}, h('a', { href: '#/settings', 'aria-label': '設定' }, icon(GEAR)), h('a', { href: '#/past', 'aria-label': '昨日の3つ' }, icon(CLOCK))));
+}
+
+// 昨日の3本を並べる
+async function pastView() {
+  const date = yesterday();
+  if (!readable().slice(0, -1).includes(date)) {
+    return h('main', { class: 'page' }, header(), h('h1', {}, '昨日の3つ'), h('p', { class: 'note' }, '昨日の記事はありません。今日の3つは、明日ここに並びます。'));
+  }
+  const ed = await edition(date);
+  const trio = ed.trios[baseFor(date)];
+  return h('main', { class: 'day' }, header(),
+    h('h1', {}, '昨日の3つ'),
+    h('p', { class: 'date' }, label(date), h('b', {}, `3つは「${trio.theme}」でつながる`)),
+    h('div', { class: 'bands' }, KINDS.map(({ key, name }) => {
+      const a = ed.articles[trio[key]];
+      return h('a', { class: 'band', href: `#/a/${a.id}` },
+        h('span', { class: 'kind' }, h('b', {}, name), index.fields[a.field].name),
+        h('h2', {}, a.title));
+    })));
+}
+
+// 記事：その日の3本とまとめを横に並べ、スライドでめくる
+async function articleView(id) {
+  const date = id.slice(0, 10);
+  if (!readable().includes(date)) return missing();
+  const ed = await edition(date);
+  const trio = ed.trios[baseFor(date)];
+  const list = KINDS.map((k) => ed.articles[trio[k.key]]);
+  const ids = [...list.map((a) => a.id), `${date}-tie`];
+  let now = ids.indexOf(id);
+  if (now < 0) return missing(); // その日の自分の3本ではない
+  const home = date === released().at(-1);
+
+  const out = home ? '#/' : '#/past'; // 閉じたときの行き先
+
+  const go = (i) => {
+    if (ids[i]) track.scrollTo({ left: i * track.clientWidth, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  };
+  const linkTo = (i, props, ...children) => h('a', { ...props, href: `#/a/${ids[i]}`, onclick: (e) => { e.preventDefault(); go(i); } }, ...children);
+
+  // スクロールなしで読みきれるよう、1画面の高さに合わせて組む
+  const pages = list.map((a, i) => h('section', { class: 'article' },
+    h('h1', {}, a.title),
+    h('article', {}, i > 0 && h('p', { class: 'bridge' }, a.bridge), a.body.map((p, n) => h('p', { class: ['ask', null, null, 'after'][n] }, p.replaceAll('なぜ', 'な\u2060ぜ'))), // 問い・答え・具体例・余韻。「なぜ」は途中で改行させない
+      h('p', { class: 'field' }, h('span', {}, '分野'), index.fields[a.field].name),
+      h('ul', { class: 'sources' }, a.sources.map((s, n) => h('li', {}, a.ai && !n && 'AI作成・誤りの可能性あり｜', '出典：', h('a', { href: s.url, target: '_blank', rel: 'noopener noreferrer' }, s.title))))),
+    linkTo(i + 1, { class: 'next' },
+      h('span', { class: 'kind' }, list[i + 1] ? `「${trio.theme}」を、${index.fields[list[i + 1].field].name}で見ると` : 'まとめ'),
+      h('h2', {}, list[i + 1]?.title ?? '3つをつなぐ考え'))));
+  pages.push(h('section', { class: 'tie' },
+    h('div', { class: 'theme' }, h('p', {}, '3つをつなぐ考え'), h('h1', {}, trio.theme)),
+    h('div', { class: 'rest' },
+      h('p', { class: 'idea' }, trio.idea),
+      h('h2', {}, '覚えておきたい言葉'),
+      h('p', { class: 'term' }, h('b', {}, trio.term), trio.termNote),
+      h('h2', {}, '今日の3本'),
+      h('ul', {}, list.map((a, i) => h('li', {}, linkTo(i, {}, h('span', {}, index.fields[a.field].name), a.title)))))));
+
+  const bar = h('div', { class: 'bar' });
+  const track = h('div', { class: 'track' }, pages);
+  const view = h('main', { class: 'reader' }, bar, track);
+  const show = () => {
+    bar.replaceChildren(h('div', { class: 'head' }, steps(now + 1), close(out, home ? '表紙' : '昨日の3つ')), h('div', { class: 'turns' },
+      now > 0 && linkTo(now - 1, { class: 'back' }, '前の記事'),
+      ids[now + 1] && linkTo(now + 1, { class: 'forth' }, list[now + 1] ? '次の記事' : 'まとめ')));
+    pages.forEach((p, i) => { p.inert = i !== now; }); // 見えていない記事は、読み上げやTabの対象から外す
+  };
+  show();
+  track.addEventListener('scroll', () => {
+    const i = Math.round(track.scrollLeft / track.clientWidth);
+    if (i === now || !ids[i]) return;
+    now = i;
+    show();
+    history.replaceState(null, '', `#/a/${ids[i]}`); // 戻るボタンは、めくった数によらず表紙へ
+  }, { passive: true });
+  // 画面の右1/4をタップしたら次のページ、左1/4なら前のページ
+  track.addEventListener('click', (e) => {
+    if (e.target.closest('a') || String(getSelection())) return;
+    if (e.clientX > innerWidth * 0.75) go(now + 1);
+    else if (e.clientX < innerWidth * 0.25) go(now - 1);
+  });
+  // 開いた直後と、画面の向きが変わったときに、いまの記事へ位置を合わせる
+  view.settle = () => {
+    track.scrollLeft = now * track.clientWidth;
+    // 1画面に収まるまで、文字と行間を少しずつ詰める。3本とも同じ大きさにそろえる
+    const fits = [1, 0.97, 0.94, 0.91, 0.88].some((s) => {
+      view.style.setProperty('--fit', s);
+      return view.offsetHeight <= document.documentElement.clientHeight;
+    });
+    if (!fits) view.style.setProperty('--fit', 1);
+    // 収まっているときだけ、縦の動きを「閉じる」に使う（収まらない画面では縦に読み進められる）
+    view.classList.toggle('fits', fits);
+  };
+  new ResizeObserver(view.settle).observe(track);
+  // 上から下へスワイプしたら閉じる。画面も指について少し下がる
+  let from;
+  const down = (e) => {
+    const t = e.changedTouches[0];
+    const y = t.clientY - from.clientY;
+    return y > Math.abs(t.clientX - from.clientX) * 1.5 ? y : 0;
+  };
+  const release = () => { from = null; view.style.translate = ''; };
+  view.addEventListener('touchstart', (e) => { from = e.touches.length === 1 && view.matches('.fits') ? e.touches[0] : null; view.style.translate = ''; }, { passive: true });
+  view.addEventListener('touchmove', (e) => { if (from) view.style.translate = `0 ${down(e) / 2}px`; }, { passive: true });
+  view.addEventListener('touchend', (e) => {
+    const closing = from && down(e) > 80;
+    release();
+    if (closing) location.hash = out;
+  }, { passive: true });
+  view.addEventListener('touchcancel', release, { passive: true });
+  view.turn = (d) => go(now + d);
+  return view;
+}
+
+function settingsView() {
+  const first = !state.choices.length;
+  const saved = first ? null : (pending() ?? choiceFor(today())).field;
+  let chosen = saved;
+  const button = h('button', { type: 'submit', disabled: true }, first ? 'これではじめる' : '明日から変える');
+  const choose = (e) => {
+    chosen = e.target.value;
+    button.disabled = chosen === saved;
+  };
+  const apply = () => {
+    if (first) state.choices = [{ from: today(), field: chosen }];
+    else {
+      state.choices = state.choices.filter((c) => c.from <= today());
+      if (chosen !== baseFor(today())) state.choices.push({ from: tomorrow(), field: chosen });
+    }
+    save();
+    // manifest はページを開いたときのものが使われるので、選んだら開き直す
+    if (first && !installed) { handOver(); history.replaceState(null, '', location.pathname + location.search); return location.reload(); }
+    if (/^(#\/?)?$/.test(location.hash)) render();
+    else location.hash = '#/'; // 決めたら表紙へ
+  };
+  // 変更のときだけ、もう一度たしかめる
+  const ask = h('p', { id: 'ask' });
+  const dialog = h('dialog', { 'aria-labelledby': 'ask', onclick: (e) => { if (e.target === dialog) dialog.close(); } },
+    h('div', {}, ask, h('p', { class: 'note' }, '今日の3つはそのままです。'),
+      h('div', { class: 'choice' },
+        h('button', { type: 'button', class: 'quiet', onclick: () => dialog.close() }, 'やめる'),
+        h('button', { type: 'button', onclick: () => { dialog.close(); apply(); } }, '決定'))));
+  const submit = (e) => {
+    e.preventDefault();
+    if (first) return apply();
+    const name = index.fields[chosen].name;
+    ask.textContent = chosen === baseFor(today()) ? `明日からも「${name}」のままにしますか？` : `明日から「${name}」に変えますか？`;
+    dialog.showModal();
+  };
+  const change = !first && pending();
+  return h('main', { class: 'page' },
+    first ? h('p', { class: 'logo' }, 'Today\'s Fuuun') : header(),
+    h('h1', {}, first ? 'ひとつ選ぶなら、どれ？' : '興味のある分野'),
+    change ? h('p', { class: 'change', role: 'status' }, h('b', {}, `明日から「${index.fields[change.field].name}」になります。`), '今日の3つはそのままです。') : h('p', { class: 'note' }, first
+      ? 'ここを入口に、同じ考えがほかの分野にもあらわれる話を、毎日3つだけ届けます。'
+      : '変更は、明日の3つから反映されます。今日の3つはそのままです。'),
+    h('form', { onsubmit: submit },
+      h('fieldset', {}, h('legend', { class: 'hidden' }, '興味のある分野'),
+        Object.entries(index.fields).map(([key, f]) => h('label', {},
+          h('input', { type: 'radio', name: 'interest', id: `f-${key}`, value: key, checked: chosen === key, onchange: choose }),
+          h('span', {}, h('b', {}, f.name.replace('・', '\n')), h('small', {}, f.hint))))),
+      button),
+    !first && dialog);
+}
+
+const missing = () => h('main', { class: 'page' }, header(), h('h1', {}, '記事が見つかりません'), h('p', { class: 'note' }, '読めるのは、今日と昨日の3つだけです。'));
+
+let turn = 0;
+let shownDay;
+async function render() {
+  const mine = ++turn;
+  let view;
+  try {
+    index ??= await getJson('data/index.json');
+    state.choices = state.choices.filter((c) => index.fields[c.field]);
+    inherit();
+    handOver();
+    shownDay = today();
+    const [, page, arg] = location.hash.split('/');
+    if (!state.choices.length || page === 'settings') view = settingsView();
+    else if (page === 'a') view = await articleView(arg ?? '');
+    else if (page === 'past') view = await pastView();
+    else if (released().length) view = await homeView(released().at(-1));
+    else view = h('main', { class: 'page' }, h('p', { class: 'logo' }, 'Today\'s Fuuun'), h('p', { class: 'note' }, '最初の記事を準備しています。'));
+  } catch (err) {
+    console.error(err);
+    view = h('main', { class: 'page' }, h('p', { class: 'logo' }, 'Today\'s Fuuun'), h('h1', {}, '記事を読み込めませんでした'),
+      h('p', { class: 'note' }, '通信できる場所で、もう一度お試しください。'), h('button', { type: 'button', onclick: render }, '読み込み直す'));
+  }
+  if (mine !== turn) return; // 読み込み中に別の画面へ移った
+  if (app.querySelector('.home') && view.matches('.reader')) view.classList.add('open'); // 表紙から本を開く
+  app.replaceChildren(view);
+  if (refresh()) return;
+  view.settle?.();
+  scrollTo(0, 0);
+}
+
+addEventListener('hashchange', render);
+
+addEventListener('keydown', (e) => {
+  const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+  if (d && app.firstChild?.turn) { e.preventDefault(); app.firstChild.turn(d); }
+});
+// ---- 自動更新 ----
+// 開き直したときと、開いている間ときどき、新しい記事やアプリの直しがないか見る。
+// 読みかけの記事や設定の途中では画面を替えず、表紙へ戻ったときに切り替える
+let outdated = false;
+function refresh() {
+  if (!outdated || app.querySelector('.reader')) return false;
+  outdated = false;
+  location.reload();
+  return true;
+}
+let syncing = false;
+async function sync() {
+  if (document.hidden || !index || syncing) return;
+  syncing = true;
+  try {
+    const fresh = await getJson('data/index.json');
+    if (fresh.version !== index.version) { outdated = true; if (refresh()) return; }
+    if (fresh.stamp !== index.stamp || today() !== shownDay) {
+      index = { ...fresh, version: index.version };
+      editions.clear();
+      if (!app.querySelector('.reader, form')) render();
+    }
+  } catch { /* つながらないときは、いまの画面のまま */ } finally { syncing = false; }
+}
+document.addEventListener('visibilitychange', sync);
+render().then(() => setInterval(sync, index?.preview ? 3000 : 10 * 60e3)); // 作っている間は、直した内容をすぐ映す
