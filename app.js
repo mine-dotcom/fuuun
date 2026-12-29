@@ -105,6 +105,7 @@ async function homeView(date) {
       h('span', { class: 'name' }, index.fields[a.field].name),
       h('h2', {}, a.title)),
     h('span', { class: 'press', 'aria-hidden': 'true' }, 'tap'),
+    a.icon && h('div', { class: 'mark' }, icon(a.icon)), // 絵は Tabler Icons（icons-license.txt）
     h('nav', {}, h('a', { href: '#/settings', 'aria-label': '設定' }, icon(GEAR)), h('a', { href: '#/past', 'aria-label': '昨日の3つ' }, icon(CLOCK))),
     !installed && h('a', { class: 'add', href: '#/add' }, 'ホーム画面に追加'));
 }
@@ -183,7 +184,7 @@ async function articleView(id) {
 
   // スクロールなしで読みきれるよう、1画面の高さに合わせて組む
   const pages = list.map((a, i) => h('section', { class: 'article' },
-    h('h1', {}, a.title),
+    h('h1', {}, h('span', {}, a.title), a.icon && icon(a.icon)),
     h('article', {}, i > 0 && h('p', { class: 'bridge' }, a.bridge), a.body.map((p, n) => h('p', { class: ['ask', null, null, 'after'][n] }, p.replaceAll('なぜ', 'な\u2060ぜ'))), // 問い・答え・具体例・余韻。「なぜ」は途中で改行させない
       h('p', { class: 'field' }, h('span', {}, '分野'), index.fields[a.field].name),
       h('ul', { class: 'sources' }, a.sources.map((s, n) => h('li', {}, a.ai && !n && 'AI作成・誤りの可能性あり｜', '出典：', h('a', { href: s.url, target: '_blank', rel: 'noopener noreferrer' }, s.title))))),

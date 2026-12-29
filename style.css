@@ -47,13 +47,17 @@ nav { display: flex; gap: 22px; }
 .cover:focus-visible ~ .press { outline: 2px solid #fff; outline-offset: 12px; }
 .press { position: absolute; left: 50%; top: 50%; translate: -50% -50%; display: grid; place-items: center; width: 100px; height: 100px; border-radius: 50%; background: #fff; color: #000; font-size: 21px; font-weight: 500; letter-spacing: .08em; pointer-events: none; }
 .press::after { content: ""; position: absolute; inset: -8px; border: 1px solid #ffffff80; border-radius: 50%; }
+/* 記事に合わせた線の絵。tap と下端のあいだの中央 */
+.mark { position: absolute; top: calc(50% + 66px); bottom: calc(56px + env(safe-area-inset-bottom)); display: grid; place-items: center; pointer-events: none; }
+.mark svg { width: clamp(56px, 11vh, 88px); height: auto; color: var(--soft); stroke-width: .9; }
+.mark svg, .article h1 svg { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
 .home:active .press { background: #ccc; }
 .home nav { position: absolute; z-index: 1; top: calc(18px + env(safe-area-inset-top)); right: 18px; flex-direction: column; gap: 0; }
 .home nav a { display: grid; place-items: center; width: 48px; height: 48px; }
 .home nav svg { width: 25px; height: 25px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .home nav a:focus-visible { outline-color: #fff; outline-offset: -4px; }
 .home .add { position: absolute; z-index: 1; bottom: calc(13px + env(safe-area-inset-bottom)); padding: 12px 20px; font-size: 13px; line-height: 20px; color: var(--soft); text-decoration: none; }
-@media (max-height: 560px) { .press { top: 70%; scale: .8; } }
+@media (max-height: 560px) { .press { top: 70%; scale: .8; } .mark { display: none; } }
 
 /* 昨日：3本を細い線で分ける */
 .day { display: flex; flex-direction: column; }
@@ -86,7 +90,8 @@ article .field { font-size: 14px; color: var(--soft); }
 .track { flex: 1 0 auto; display: flex; overflow: auto hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
 .track::-webkit-scrollbar { display: none; }
 .article { flex: 0 0 100%; display: flex; flex-direction: column; scroll-snap-align: start; scroll-snap-stop: always; }
-.article h1 { font-size: clamp(22px, 6vw, 30px); padding-inline: var(--wide); padding-top: 14px; }
+.article h1 { font-size: clamp(22px, 6vw, 30px); padding-inline: var(--wide); padding-top: 14px; display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.article h1 svg { flex: none; width: 44px; height: 44px; stroke-width: 1.4; }
 article { --size: 16px; --lead: 1.7; flex: 1; width: min(100%, 640px); margin-inline: auto; padding: 10px var(--gutter); font-size: max(14px, var(--size) * var(--fit, 1)); line-height: calc(var(--lead) - (1 - var(--fit, 1)) * 1.6); }
 article p + p { margin-top: .45em; }
 @media (min-height: 780px) { article { --size: 17px; --lead: 1.75; } article p + p { margin-top: .65em; } }
@@ -158,7 +163,8 @@ dialog > div { padding: 24px 20px 20px; }
 
 /* 低い画面では、余白と見出しから先に詰める */
 @media (max-height: 700px) {
-  .article h1 { font-size: clamp(20px, 5.5vw, 28px); line-height: 1.3; padding-top: 7px; }
+  .article h1 { font-size: clamp(19px, 5.3vw, 28px); line-height: 1.3; letter-spacing: 0; padding-top: 7px; gap: 8px; }
+  .article h1 svg { width: 34px; height: 34px; margin-right: -4px; }
   article { --lead: 1.65; padding-block: 6px; }
   .next { padding-block: 10px calc(12px + env(safe-area-inset-bottom)); }
   .theme { padding-top: 10px; }
