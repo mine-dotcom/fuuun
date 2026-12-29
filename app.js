@@ -246,6 +246,7 @@ async function articleView(id) {
     bar.replaceChildren(h('div', { class: 'head' }, steps(now + 1), close(out, home ? '表紙' : '昨日の3つ')), h('div', { class: 'turns' },
       now > 0 && linkTo(now - 1, { class: 'back' }, '前の記事'),
       ids[now + 1] && linkTo(now + 1, { class: 'forth' }, list[now + 1] ? '次の記事' : 'まとめ')));
+    read(ids[now]);
     pages.forEach((p, i) => { p.inert = i !== now; }); // 見えていない記事は、読み上げやTabの対象から外す
   };
   show();
@@ -326,6 +327,38 @@ async function articleView(id) {
   return view;
 }
 
+// ---- 回数を数える ----
+// 送るのは「開いた」「この記事を読んだ」という印だけ。端末を見分ける番号は送らない。
+// 同じ端末を1日に何度も数えないための記録は、端末の中にだけ残す
+const hit = (names) => { if (index?.push && names.length) fetch(index.push.url + '/hit', { method: 'POST', body: names.join(' '), keepalive: true }).catch(() => {}); };
+const HOUR = 36e5;
+const notifiedAt = async () => Number(await (await (await caches.open('fuun')).match('notified'))?.text());
+async function visit(tapped) {
+  if (!index?.push || !state.choices.length || document.hidden) return;
+  const day = today();
+  const names = tapped ? ['tap'] : [];
+  if (Date.now() - (state.active ?? 0) > HOUR / 2) names.push('visit'); // 30分以上あいたら、新しい1回とみなす
+  state.active = Date.now();
+  if (state.count?.day !== day) {
+    names.push('people');
+    if (state.choices[0].from < day) names.push('back'); // きのうまでに使いはじめた人
+    state.count = { day, read: [] };
+  }
+  save();
+  const at = await notifiedAt().catch(() => 0);
+  if (at && Date.now() - at < HOUR && state.notified !== at) { state.notified = at; names.push('after'); }
+  save();
+  hit(names);
+}
+async function read(id) {
+  if (!index?.push) return;
+  if (state.count?.day !== today()) await visit();
+  if (!state.count || state.count.read.includes(id)) return;
+  state.count.read.push(id);
+  save();
+  hit([id]);
+}
+
 // ---- 朝の通知 ----
 const canPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const tell = async (path, endpoint) => {
@@ -360,7 +393,7 @@ async function keepPush() {
   state.told = today();
   save();
 }
-if (canPush) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data === 'cover') location.hash = '#/'; });
+if (canPush) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data === 'cover') { location.hash = '#/'; visit(true).catch(() => {}); } });
 
 // はじめて表紙を開いたときに、一度だけ聞く。答えたあとは、ベルのマークから変える
 function askPush() {
@@ -427,6 +460,7 @@ function settingsView() {
       if (chosen !== baseFor(today())) state.choices.push({ from: tomorrow(), field: chosen });
     }
     save();
+    if (first && installed) visit().catch(() => {}); // ブラウザでは、このあとの開き直しで数える
     // manifest はページを開いたときのものが使われるので、選んだら開き直す
     if (first && !installed) { handOver(); history.replaceState(null, '', location.pathname + location.search); return location.reload(); }
     if (/^(#\/?)?$/.test(location.hash)) render();
@@ -527,5 +561,14 @@ async function sync() {
     }
   } catch { /* つながらないときは、いまの画面のまま */ } finally { syncing = false; }
 }
-document.addEventListener('visibilitychange', sync);
-render().then(() => { keepPush().catch(() => {}); setInterval(sync, index?.preview ? 3000 : 10 * 60e3); }); // 作っている間は、直した内容をすぐ映す
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) visit().catch(() => {});
+  else if (state.active) { state.active = Date.now(); save(); }
+  sync();
+});
+render().then(() => {
+  const url = new URL(location.href);
+  const tapped = url.searchParams.get('from') === 'push';
+  if (tapped) { url.searchParams.delete('from'); history.replaceState(null, '', url); }
+  visit(tapped).catch(() => {});
+  keepPush().catch(() => {}); setInterval(sync, index?.preview ? 3000 : 10 * 60e3); }); // 作っている間は、直した内容をすぐ映す
