@@ -47,7 +47,9 @@ function handOver() {
   const url = new URL(location.href);
   if (url.searchParams.get('f') !== field) { url.searchParams.set('f', field); history.replaceState(null, '', url); }
 }
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* 表示は続けられる */ } };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* 表示は続けられる */ } remember(); };
+// 通知を出す sw.js は localStorage を読めないので、選んだ分野だけ別の場所にも置いておく
+const remember = () => globalThis.caches?.open('fuun').then((c) => c.put('choices', new Response(JSON.stringify(state.choices)))).catch(() => {});
 
 // ---- 日付と記事 ----
 let index;
@@ -89,7 +91,10 @@ const icon = (shapes) => {
   box.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${shapes}</svg>`;
   return box.firstChild;
 };
-const GEAR = '<circle cx="12" cy="12" r="6.6"/><circle cx="12" cy="12" r="2.6"/>' + [0, 45, 90, 135, 180, 225, 270, 315].map((d) => `<path d="M12 5.4V2.6" transform="rotate(${d} 12 12)"/>`).join('');
+// 分野を選ぶ9つのパネルと同じ並び。1つだけ選ばれている
+const PANELS = [2.8, 10.1, 17.4].flatMap((y) => [2.8, 10.1, 17.4].map((x) => `<rect x="${x}" y="${y}" width="3.8" height="3.8" rx=".4" stroke-width="1.3"${x === 10.1 && y === 10.1 ? ' fill="currentColor"' : ''}/>`)).join('');
+// ベルは Tabler Icons
+const BELL = '<path d="M10 5a2 2 0 1 1 4 0a7 7 0 0 1 4 6v3a4 4 0 0 0 2 3h-16a4 4 0 0 0 2 -3v-3a7 7 0 0 1 4 -6"/><path d="M9 17v1a3 3 0 0 0 6 0v-1"/>';
 const CLOCK = '<circle cx="12" cy="12" r="9"/><path d="M12 6.8V12l3.4 2.2"/>';
 
 // ホーム：本の表紙。どこをタップしても1本目が開く
@@ -106,7 +111,10 @@ async function homeView(date) {
       h('h2', {}, a.title)),
     h('span', { class: 'press', 'aria-hidden': 'true' }, 'tap'),
     a.icon && h('div', { class: 'mark' }, icon(a.icon)), // 絵は Tabler Icons（icons-license.txt）
-    h('nav', {}, h('a', { href: '#/settings', 'aria-label': '設定' }, icon(GEAR)), h('a', { href: '#/past', 'aria-label': '昨日の3つ' }, icon(CLOCK))),
+    h('nav', {}, // よく使う順に上から
+      h('a', { href: '#/past', 'aria-label': '昨日の3つ' }, icon(CLOCK)),
+      index.push && h('a', { href: '#/notice', 'aria-label': '通知' }, icon(BELL)),
+      h('a', { href: '#/settings', 'aria-label': '分野を変える' }, icon(PANELS))),
     !installed && h('a', { class: 'add', href: '#/add' }, 'ホーム画面に追加'));
   // iPhone では、指が少しずれたり長めに押したりすると、リンクが押されたことにならない。
   // 指をはなした時点で、大きく動いていなければ開く
@@ -318,7 +326,7 @@ async function articleView(id) {
   return view;
 }
 
-// ---- 朝8時の通知 ----
+// ---- 朝の通知 ----
 const canPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const tell = async (path, endpoint) => {
   const res = await fetch(index.push.url + path, { method: 'POST', body: endpoint });
@@ -328,6 +336,7 @@ const subscription = async () => (await navigator.serviceWorker.getRegistration(
 async function pushOn() {
   // iPhone では、押した直後でないと許可を聞けない。ほかの処理より先に聞く
   if (await Notification.requestPermission() !== 'granted') return false;
+  await remember();
   await navigator.serviceWorker.register('sw.js');
   const reg = await navigator.serviceWorker.ready;
   const key = Uint8Array.from(atob(index.push.key.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
@@ -343,6 +352,7 @@ async function pushOff() {
 }
 // 宛先は端末の都合で変わることがあるので、1日1回だけ知らせ直す
 async function keepPush() {
+  remember();
   if (!index?.push || !canPush || state.told === today()) return;
   const sub = await subscription();
   if (!sub) return;
@@ -352,17 +362,17 @@ async function keepPush() {
 }
 if (canPush) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data === 'cover') location.hash = '#/'; });
 
-// はじめて表紙を開いたときに、一度だけ聞く。答えたあとは、設定からしか変えない
+// はじめて表紙を開いたときに、一度だけ聞く。答えたあとは、ベルのマークから変える
 function askPush() {
   if (!index.push || !canPush || state.asked || Notification.permission !== 'default' || document.getElementById('ask-push')) return;
-  const note = h('p', { class: 'note', role: 'status' }, '毎朝8時に、今日の記事が出たことをお知らせします。あとから設定で変えられます。');
+  const note = h('p', { class: 'note', role: 'status' }, '毎朝、今日の記事が出たらお知らせします。あとからベルのマークで変えられます。');
   const end = () => { state.asked = true; save(); dialog.close(); };
   const no = h('button', { type: 'button', class: 'quiet', onclick: end }, '受け取らない');
   const yes = h('button', { type: 'button', onclick: async () => {
     yes.disabled = true;
     try { await pushOn(); end(); } catch (err) {
       console.error(err);
-      note.textContent = 'うまくいきませんでした。少し待って、もう一度お試しください。設定からもオンにできます。';
+      note.textContent = 'うまくいきませんでした。少し待って、もう一度お試しください。ベルのマークからもオンにできます。';
       yes.disabled = false;
     }
   } }, '受け取る');
@@ -372,11 +382,13 @@ function askPush() {
   dialog.showModal();
 }
 
+// 通知の設定（ベルのマーク）
+const noticeView = () => h('main', { class: 'page' }, header(), h('h1', {}, '通知'), pushRow());
+
 function pushRow() {
-  if (!index.push) return null;
   const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-  const note = h('small', { role: 'status' }, '今日の記事が出たら、通知でお知らせします。');
-  const row = (end) => h('div', { class: 'push' }, h('div', {}, h('b', { id: 'push' }, '朝8時のお知らせ'), note), end);
+  const note = h('small', { role: 'status' }, '毎朝、今日の記事が出たらお知らせします。');
+  const row = (end) => h('div', { class: 'push' }, h('div', {}, h('b', { id: 'push' }, '記事の通知'), note), end);
   // iPhone の Safari では、ホーム画面に追加するまで通知が使えない
   if (!installed && apple) { note.replaceChildren('ホーム画面に追加すると使えます。'); return row(h('a', { href: '#/add' }, '追加のしかた')); }
   if (!canPush) { note.textContent = 'この端末やブラウザでは使えません。'; return row(); }
@@ -388,7 +400,7 @@ function pushRow() {
       if (!on) await pushOff();
       else if (!await pushOn()) { if (Notification.permission === 'denied') blocked(); return; }
       toggle.setAttribute('aria-checked', on);
-      note.textContent = on ? 'オンにしました。次の朝8時から届きます。' : 'オフにしました。';
+      note.textContent = on ? 'オンにしました。次の記事から届きます。' : 'オフにしました。';
     } catch (err) {
       console.error(err);
       note.textContent = 'うまくいきませんでした。少し待って、もう一度お試しください。';
@@ -447,7 +459,6 @@ function settingsView() {
           h('input', { type: 'radio', name: 'interest', id: `f-${key}`, value: key, checked: chosen === key, onchange: choose }),
           h('span', {}, h('b', {}, f.name.replace('・', '\n')), h('small', {}, f.hint))))),
       button),
-    !first && pushRow(),
     !first && dialog);
 }
 
@@ -468,6 +479,7 @@ async function render() {
     if (!state.choices.length || page === 'settings') view = settingsView();
     else if (page === 'a') view = await articleView(arg ?? '');
     else if (page === 'add' && !installed) view = addView();
+    else if (page === 'notice' && index.push) view = noticeView();
     else if (page === 'past') view = await pastView();
     else if (released().length) view = await homeView(released().at(-1));
     else view = h('main', { class: 'page' }, h('p', { class: 'logo' }, 'Today\'s Fuuun'), h('p', { class: 'note' }, '最初の記事を準備しています。'));
@@ -511,7 +523,7 @@ async function sync() {
     if (fresh.stamp !== index.stamp || today() !== shownDay) {
       index = { ...fresh, version: index.version };
       editions.clear();
-      if (!app.querySelector('.reader, form')) render();
+      if (!app.querySelector('.reader, form, .push')) render();
     }
   } catch { /* つながらないときは、いまの画面のまま */ } finally { syncing = false; }
 }

@@ -54,7 +54,7 @@ nav { display: flex; gap: 22px; }
 .mark svg, .article h1 svg { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
 .home:active .press { background: #ccc; }
 .home nav { position: absolute; z-index: 1; top: calc(18px + env(safe-area-inset-top)); right: 18px; flex-direction: column; gap: 0; }
-.home nav a { display: grid; place-items: center; width: 48px; height: 48px; }
+.home nav a { display: grid; place-items: center; width: 48px; height: 44px; }
 .home nav svg { width: 25px; height: 25px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .home nav a:focus-visible { outline-color: #fff; outline-offset: -4px; }
 .home .add { position: absolute; z-index: 1; bottom: calc(13px + env(safe-area-inset-bottom)); padding: 12px 20px; font-size: 13px; line-height: 20px; color: var(--soft); text-decoration: none; }
@@ -156,7 +156,7 @@ dialog > div { padding: 24px 20px 20px; }
 .quiet { background: none; color: var(--ink); border: 1px solid #555; }
 
 /* 朝の通知 */
-.push { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+.push { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 18px; padding-block: 16px; border-block: 1px solid var(--line); }
 .push b { display: block; font-size: 16px; font-weight: 600; }
 .push small { display: block; font-size: 13px; line-height: 1.5; color: var(--soft); word-break: auto-phrase; }
 .push a { flex: none; padding-block: 12px; font-size: 14px; }
@@ -190,7 +190,6 @@ dialog > div { padding: 24px 20px 20px; }
   .home { padding-top: calc(26px + env(safe-area-inset-top)); }
   .home h1::after { margin-block: 9px; }
   .cover h2 { margin-top: 6px; }
-  .push { margin-top: 10px; padding-top: 8px; }
   .page { padding-bottom: 14px; }
   fieldset { margin-block: 8px 12px; }
   label span { min-height: 104px; padding: 8px; gap: 4px; }
