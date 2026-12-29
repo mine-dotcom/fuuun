@@ -148,10 +148,10 @@ label input:focus-visible + span { outline: 2px solid var(--ink); outline-offset
 button { width: 100%; min-height: 54px; border: 0; border-radius: 3px; font: inherit; font-size: 16px; font-weight: 600; letter-spacing: .06em; background: var(--ink); color: var(--bg); cursor: pointer; }
 .page > button { width: auto; padding-inline: 24px; margin-top: 20px; }
 button:disabled { background: var(--line); color: var(--soft); cursor: default; }
-.page > dialog { width: min(100% - 40px, 360px); margin: auto; padding: 0; border: 1px solid #555; border-radius: 6px; background: #141414; color: var(--ink); }
+dialog { width: min(100% - 40px, 360px); margin: auto; padding: 0; border: 1px solid #555; border-radius: 6px; background: #141414; color: var(--ink); }
 dialog::backdrop { background: #000000b3; }
 dialog > div { padding: 24px 20px 20px; }
-#ask { font-size: 20px; line-height: 1.5; margin-bottom: 6px; word-break: auto-phrase; }
+#ask, .asking { font-size: 20px; line-height: 1.5; margin-bottom: 6px; word-break: auto-phrase; }
 .choice { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 22px; }
 .quiet { background: none; color: var(--ink); border: 1px solid #555; }
 

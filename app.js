@@ -352,6 +352,26 @@ async function keepPush() {
 }
 if (canPush) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data === 'cover') location.hash = '#/'; });
 
+// はじめて表紙を開いたときに、一度だけ聞く。答えたあとは、設定からしか変えない
+function askPush() {
+  if (!index.push || !canPush || state.asked || Notification.permission !== 'default' || document.getElementById('ask-push')) return;
+  const note = h('p', { class: 'note', role: 'status' }, '毎朝8時に、今日の記事が出たことをお知らせします。あとから設定で変えられます。');
+  const end = () => { state.asked = true; save(); dialog.close(); };
+  const no = h('button', { type: 'button', class: 'quiet', onclick: end }, '受け取らない');
+  const yes = h('button', { type: 'button', onclick: async () => {
+    yes.disabled = true;
+    try { await pushOn(); end(); } catch (err) {
+      console.error(err);
+      note.textContent = 'うまくいきませんでした。少し待って、もう一度お試しください。設定からもオンにできます。';
+      yes.disabled = false;
+    }
+  } }, '受け取る');
+  const dialog = h('dialog', { id: 'ask-push', 'aria-labelledby': 'ask-title', oncancel: end, onclose: () => dialog.remove() },
+    h('div', {}, h('p', { id: 'ask-title', class: 'asking' }, '記事の通知を受け取りますか？'), note, h('div', { class: 'choice' }, no, yes)));
+  document.body.append(dialog); // 表紙の中に置くと、押したときに記事が開いてしまう
+  dialog.showModal();
+}
+
 function pushRow() {
   if (!index.push) return null;
   const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
@@ -462,6 +482,7 @@ async function render() {
   if (refresh()) return;
   view.settle?.();
   scrollTo(0, 0);
+  if (view.matches('.home')) askPush();
 }
 
 addEventListener('hashchange', render);
