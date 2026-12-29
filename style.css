@@ -33,6 +33,7 @@ nav { display: flex; gap: 22px; }
 
 /* ホーム：布張りの本の表紙。tap は画面の中央 */
 .home { position: relative; display: flex; flex-direction: column; align-items: center; background: var(--bg); color: #fff; text-align: center; padding: calc(34px + env(safe-area-inset-top)) 32px calc(22px + env(safe-area-inset-bottom)); }
+.home { touch-action: pinch-zoom; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
 .home::before { content: ""; position: absolute; inset: calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom)); border: 1px solid var(--line); pointer-events: none; }
 .home h1 { font-size: 22px; line-height: 1.2; letter-spacing: .05em; margin-right: -.05em; }
 .home h1::after { content: ""; display: block; width: 28px; height: 1px; margin: 14px auto 18px; background: #ffffff80; }

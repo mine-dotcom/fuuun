@@ -97,7 +97,7 @@ async function homeView(date) {
   const ed = await edition(date);
   const a = ed.articles[baseFor(date)];
   const late = date !== today();
-  return h('main', { class: 'home' },
+  const view = h('main', { class: 'home' },
     h('h1', {}, 'Today\'s Fuuun'),
     h('a', { class: 'cover', href: `#/a/${a.id}` },
       late && h('span', { class: 'late' }, '今日の分は準備中です'),
@@ -108,6 +108,20 @@ async function homeView(date) {
     a.icon && h('div', { class: 'mark' }, icon(a.icon)), // 絵は Tabler Icons（icons-license.txt）
     h('nav', {}, h('a', { href: '#/settings', 'aria-label': '設定' }, icon(GEAR)), h('a', { href: '#/past', 'aria-label': '昨日の3つ' }, icon(CLOCK))),
     !installed && h('a', { class: 'add', href: '#/add' }, 'ホーム画面に追加'));
+  // iPhone では、指が少しずれたり長めに押したりすると、リンクが押されたことにならない。
+  // 指をはなした時点で、大きく動いていなければ開く
+  let at;
+  view.addEventListener('touchstart', (e) => {
+    at = e.touches.length === 1 && !e.target.closest('nav, .add') ? e.touches[0] : null;
+  }, { passive: true });
+  view.addEventListener('touchend', (e) => {
+    const t = e.changedTouches[0];
+    if (!at || visualViewport?.scale > 1.01 || Math.hypot(t.clientX - at.clientX, t.clientY - at.clientY) > 30) return;
+    e.preventDefault(); // 続けて届くクリックが、開いた記事のほうを押さないように
+    location.hash = `#/a/${a.id}`;
+  }, { passive: false });
+  view.addEventListener('touchcancel', () => { at = null; }, { passive: true });
+  return view;
 }
 
 // ホーム画面への追加のしかた。使っている端末に合わせて出す
@@ -270,7 +284,7 @@ async function articleView(id) {
     const dx = e.touches[0].clientX - drag.x;
     const dy = e.touches[0].clientY - drag.y;
     if (!drag.axis) {
-      if (Math.hypot(dx, dy) < 6) return;
+      if (Math.hypot(dx, dy) < 10) return; // 押したときの小さなずれは、タップのままにする
       drag.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
       drag.x += dx; drag.y += dy; // 動きだしで飛ばないよう、ここを起点にする
       drag.from = new DOMMatrix(getComputedStyle(track).transform).m41; // めくれる途中でもつかめる
