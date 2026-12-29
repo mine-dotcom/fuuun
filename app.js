@@ -212,7 +212,7 @@ async function articleView(id) {
   show();
   track.addEventListener('scroll', () => {
     const i = Math.round(track.scrollLeft / track.clientWidth);
-    if (i === now || !ids[i]) return;
+    if (drag || i === now || !ids[i]) return; // 指で動かしているあいだは、まだ決めない
     now = i;
     show();
     history.replaceState(null, '', `#/a/${ids[i]}`); // 戻るボタンは、めくった数によらず表紙へ
@@ -236,22 +236,47 @@ async function articleView(id) {
     view.classList.toggle('fits', fits);
   };
   new ResizeObserver(view.settle).observe(track);
-  // 上から下へスワイプしたら閉じる。画面も指について少し下がる
-  let from;
-  const down = (e) => {
-    const t = e.changedTouches[0];
-    const y = t.clientY - from.clientY;
-    return y > Math.abs(t.clientX - from.clientX) * 1.5 ? y : 0;
+  // 指の動き。左右でめくり、上から下で閉じる。
+  // iPhone では左右をブラウザに任せると効かないことがあるので、どちらも自分で判定する
+  let drag;
+  const release = () => { drag = null; view.style.translate = ''; };
+  const back = () => { const d = drag; release(); if (d?.axis === 'x') settleOn(d.page); };
+  const settleOn = (i) => {
+    track.dispatchEvent(new Event('scroll')); // 指だけで端まで動かしきったときも、ページを決める
+    go(i);
+    clearTimeout(track.snap);
+    track.snap = setTimeout(() => { if (!drag) track.style.scrollSnapType = ''; }, 700);
   };
-  const release = () => { from = null; view.style.translate = ''; };
-  view.addEventListener('touchstart', (e) => { from = e.touches.length === 1 && view.matches('.fits') ? e.touches[0] : null; view.style.translate = ''; }, { passive: true });
-  view.addEventListener('touchmove', (e) => { if (from) view.style.translate = `0 ${down(e) / 2}px`; }, { passive: true });
-  view.addEventListener('touchend', (e) => {
-    const closing = from && down(e) > 80;
-    release();
-    if (closing) location.hash = out;
+  view.addEventListener('touchstart', (e) => {
+    if (e.touches.length > 1 || visualViewport?.scale > 1.01) return back(); // 拡大しているときは、画面の移動に使う
+    const { clientX: x, clientY: y } = e.touches[0];
+    drag = { x, y, dx: 0, dy: 0, page: now, left: track.scrollLeft, time: e.timeStamp };
   }, { passive: true });
-  view.addEventListener('touchcancel', release, { passive: true });
+  view.addEventListener('touchmove', (e) => {
+    if (!drag) return;
+    drag.dx = e.touches[0].clientX - drag.x;
+    drag.dy = e.touches[0].clientY - drag.y;
+    if (!drag.axis) {
+      if (Math.hypot(drag.dx, drag.dy) < 8) return;
+      drag.axis = Math.abs(drag.dx) > Math.abs(drag.dy) ? 'x' : 'y';
+      if (drag.axis === 'x') track.style.scrollSnapType = 'none'; // 指で動かすあいだは、吸いつきを止める
+    }
+    if (drag.axis === 'x') {
+      if (e.cancelable) e.preventDefault();
+      track.scrollLeft = drag.left - drag.dx;
+    } else if (view.matches('.fits')) view.style.translate = `0 ${Math.max(0, drag.dy) / 2}px`;
+  }, { passive: false });
+  view.addEventListener('touchend', (e) => {
+    if (!drag) return;
+    const { axis, dx, dy, page, time } = drag;
+    release();
+    if (axis === 'x') {
+      const quick = Math.abs(dx) > 24 && Math.abs(dx) / (e.timeStamp - time) > 0.3;
+      const turn = quick || Math.abs(dx) > track.clientWidth * 0.25;
+      settleOn(Math.min(ids.length - 1, Math.max(0, page - (turn ? Math.sign(dx) : 0))));
+    } else if (axis === 'y' && view.matches('.fits') && dy > 80 && dy > Math.abs(dx) * 1.5) location.hash = out;
+  }, { passive: true });
+  view.addEventListener('touchcancel', back, { passive: true });
   view.turn = (d) => go(now + d);
   return view;
 }

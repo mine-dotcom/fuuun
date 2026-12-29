@@ -79,7 +79,8 @@ nav { display: flex; gap: 22px; }
 .bar a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; }
 .turns { min-height: 38px; margin-block: -6px 2px; }
 .reader { overscroll-behavior: contain; }
-.fits, .fits .track { touch-action: pan-x pinch-zoom; }
+.reader, .track { touch-action: pan-y pinch-zoom; } /* 左右は app.js で判定する */
+.fits, .fits .track { touch-action: pinch-zoom; }
 .forth { margin-left: auto; }
 .forth::after { content: ""; width: 8px; height: 8px; margin-left: 8px; border: solid; border-width: 1.5px 1.5px 0 0; rotate: 45deg; }
 article .field { font-size: 14px; color: var(--soft); }
