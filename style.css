@@ -79,8 +79,8 @@ nav { display: flex; gap: 22px; }
 .bar a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; }
 .turns { min-height: 38px; margin-block: -6px 2px; }
 .reader { overscroll-behavior: contain; }
-.reader, .track { touch-action: pan-y pinch-zoom; } /* 左右は app.js で判定する */
-.fits, .fits .track { touch-action: pinch-zoom; }
+.reader { touch-action: pan-y pinch-zoom; } /* 左右は app.js で判定する */
+.reader.fits { touch-action: pinch-zoom; }
 .forth { margin-left: auto; }
 .forth::after { content: ""; width: 8px; height: 8px; margin-left: 8px; border: solid; border-width: 1.5px 1.5px 0 0; rotate: 45deg; }
 article .field { font-size: 14px; color: var(--soft); }
@@ -88,9 +88,9 @@ article .field { font-size: 14px; color: var(--soft); }
 .steps { display: flex; gap: 6px; }
 .steps i { flex: 1; height: 2px; background: var(--line); }
 .steps i.on { background: var(--ink); }
-.track { flex: 1 0 auto; display: flex; overflow: auto hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
-.track::-webkit-scrollbar { display: none; }
-.article { flex: 0 0 100%; display: flex; flex-direction: column; scroll-snap-align: start; scroll-snap-stop: always; }
+.pane { flex: 1 0 auto; display: flex; overflow: hidden; overflow: clip; }
+.track { flex: 1; display: flex; will-change: transform; }
+.article { flex: 0 0 100%; display: flex; flex-direction: column; }
 .article h1 { font-size: clamp(22px, 6vw, 30px); padding-inline: var(--wide); padding-top: 14px; display: flex; align-items: center; justify-content: space-between; gap: 14px; }
 .article h1 svg { flex: none; width: 44px; height: 44px; stroke-width: 1.4; }
 article { --size: 16px; --lead: 1.7; flex: 1; width: min(100%, 640px); margin-inline: auto; padding: 10px var(--gutter); font-size: max(14px, var(--size) * var(--fit, 1)); line-height: calc(var(--lead) - (1 - var(--fit, 1)) * 1.6); }
@@ -108,7 +108,7 @@ article .after { margin-top: .9em; word-break: auto-phrase; } /* 余韻は、ひ
 .next::after { content: ""; position: absolute; right: 6px; top: 50%; width: 11px; height: 11px; border: solid var(--ink); border-width: 1.5px 1.5px 0 0; translate: 0 -60%; rotate: 45deg; }
 
 /* まとめ：4ページ目。考え・言葉・3本の順で並べる */
-.tie { flex: 0 0 100%; display: flex; flex-direction: column; scroll-snap-align: start; scroll-snap-stop: always; }
+.tie { flex: 0 0 100%; display: flex; flex-direction: column; }
 .theme { padding: 18px var(--wide) 0; }
 .theme p { font-size: 14px; color: var(--soft); }
 .theme h1 { font-size: clamp(38px, 13vw, 64px); line-height: 1.3; }

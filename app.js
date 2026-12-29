@@ -171,14 +171,31 @@ async function articleView(id) {
   const trio = ed.trios[baseFor(date)];
   const list = KINDS.map((k) => ed.articles[trio[k.key]]);
   const ids = [...list.map((a) => a.id), `${date}-tie`];
+  let drag; // 指で動かしているあいだの記録
   let now = ids.indexOf(id);
   if (now < 0) return missing(); // その日の自分の3本ではない
   const home = date === released().at(-1);
 
   const out = home ? '#/' : '#/past'; // 閉じたときの行き先
 
+  // ページの列をまるごと滑らせる。位置だけを変えるので、動きのあいだに文字の組み直しが起きない
+  const slide = (x, smooth) => {
+    track.style.transition = smooth ? 'transform .3s cubic-bezier(.2, .8, .3, 1)' : 'none';
+    track.style.transform = `translate3d(${x}, 0, 0)`;
+  };
+  let tidy;
   const go = (i) => {
-    if (ids[i]) track.scrollTo({ left: i * track.clientWidth, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    if (!ids[i]) return;
+    const moved = i !== now;
+    now = i;
+    slide(`${-100 * i}%`, !matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (!moved) return;
+    clearTimeout(tidy);
+    tidy = setTimeout(() => { // 書きかえは、動き終わってから
+      if (!view.isConnected || !location.hash.startsWith('#/a/')) return;
+      show();
+      history.replaceState(null, '', `#/a/${ids[now]}`); // 戻るボタンは、めくった数によらず表紙へ
+    }, 320);
   };
   const linkTo = (i, props, ...children) => h('a', { ...props, href: `#/a/${ids[i]}`, onclick: (e) => { e.preventDefault(); go(i); } }, ...children);
 
@@ -202,7 +219,7 @@ async function articleView(id) {
 
   const bar = h('div', { class: 'bar' });
   const track = h('div', { class: 'track' }, pages);
-  const view = h('main', { class: 'reader' }, bar, track);
+  const view = h('main', { class: 'reader' }, bar, h('div', { class: 'pane' }, track));
   const show = () => {
     bar.replaceChildren(h('div', { class: 'head' }, steps(now + 1), close(out, home ? '表紙' : '昨日の3つ')), h('div', { class: 'turns' },
       now > 0 && linkTo(now - 1, { class: 'back' }, '前の記事'),
@@ -210,12 +227,12 @@ async function articleView(id) {
     pages.forEach((p, i) => { p.inert = i !== now; }); // 見えていない記事は、読み上げやTabの対象から外す
   };
   show();
-  track.addEventListener('scroll', () => {
-    const i = Math.round(track.scrollLeft / track.clientWidth);
-    if (drag || i === now || !ids[i]) return; // 指で動かしているあいだは、まだ決めない
-    now = i;
-    show();
-    history.replaceState(null, '', `#/a/${ids[i]}`); // 戻るボタンは、めくった数によらず表紙へ
+  // トラックパッドの横スクロールでもめくる
+  let rest = 0;
+  view.addEventListener('wheel', (e) => {
+    if (Math.abs(e.deltaX) < 12 || Math.abs(e.deltaX) < Math.abs(e.deltaY) || e.timeStamp < rest) return;
+    rest = e.timeStamp + 700;
+    go(now + Math.sign(e.deltaX));
   }, { passive: true });
   // 画面の右1/4をタップしたら次のページ、左1/4なら前のページ
   track.addEventListener('click', (e) => {
@@ -225,7 +242,7 @@ async function articleView(id) {
   });
   // 開いた直後と、画面の向きが変わったときに、いまの記事へ位置を合わせる
   view.settle = () => {
-    track.scrollLeft = now * track.clientWidth;
+    if (!drag) slide(`${-100 * now}%`);
     // 1画面に収まるまで、文字と行間を少しずつ詰める。3本とも同じ大きさにそろえる
     const fits = [1, 0.97, 0.94, 0.91, 0.88].some((s) => {
       view.style.setProperty('--fit', s);
@@ -238,43 +255,49 @@ async function articleView(id) {
   new ResizeObserver(view.settle).observe(track);
   // 指の動き。左右でめくり、上から下で閉じる。
   // iPhone では左右をブラウザに任せると効かないことがあるので、どちらも自分で判定する
-  let drag;
-  const release = () => { drag = null; view.style.translate = ''; };
-  const back = () => { const d = drag; release(); if (d?.axis === 'x') settleOn(d.page); };
-  const settleOn = (i) => {
-    track.dispatchEvent(new Event('scroll')); // 指だけで端まで動かしきったときも、ページを決める
-    go(i);
-    clearTimeout(track.snap);
-    track.snap = setTimeout(() => { if (!drag) track.style.scrollSnapType = ''; }, 700);
+  const release = () => {
+    if (drag?.axis === 'y') { view.style.transition = 'translate .2s ease-out'; view.style.translate = ''; }
+    drag = null;
   };
+  const back = () => { const x = drag?.axis === 'x'; release(); if (x) go(now); };
   view.addEventListener('touchstart', (e) => {
     if (e.touches.length > 1 || visualViewport?.scale > 1.01) return back(); // 拡大しているときは、画面の移動に使う
     const { clientX: x, clientY: y } = e.touches[0];
-    drag = { x, y, dx: 0, dy: 0, page: now, left: track.scrollLeft, time: e.timeStamp };
+    drag = { x, y, d: 0, trail: [] };
   }, { passive: true });
   view.addEventListener('touchmove', (e) => {
     if (!drag) return;
-    drag.dx = e.touches[0].clientX - drag.x;
-    drag.dy = e.touches[0].clientY - drag.y;
+    const dx = e.touches[0].clientX - drag.x;
+    const dy = e.touches[0].clientY - drag.y;
     if (!drag.axis) {
-      if (Math.hypot(drag.dx, drag.dy) < 8) return;
-      drag.axis = Math.abs(drag.dx) > Math.abs(drag.dy) ? 'x' : 'y';
-      if (drag.axis === 'x') track.style.scrollSnapType = 'none'; // 指で動かすあいだは、吸いつきを止める
+      if (Math.hypot(dx, dy) < 6) return;
+      drag.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+      drag.x += dx; drag.y += dy; // 動きだしで飛ばないよう、ここを起点にする
+      drag.from = new DOMMatrix(getComputedStyle(track).transform).m41; // めくれる途中でもつかめる
+      view.style.transition = 'none';
+      if (drag.axis === 'y' && !view.matches('.fits')) drag = null; // 収まらない画面では、ふつうに縦へ読み進める
+      return;
     }
+    drag.d = drag.axis === 'x' ? e.touches[0].clientX - drag.x : e.touches[0].clientY - drag.y;
+    drag.trail = [...drag.trail.filter((p) => e.timeStamp - p.at < 100), { at: e.timeStamp, d: drag.d }];
     if (drag.axis === 'x') {
       if (e.cancelable) e.preventDefault();
-      track.scrollLeft = drag.left - drag.dx;
-    } else if (view.matches('.fits')) view.style.translate = `0 ${Math.max(0, drag.dy) / 2}px`;
+      const x = drag.from + drag.d;
+      const end = -track.clientWidth * (ids.length - 1);
+      slide(`${x > 0 ? x * 0.3 : x < end ? end + (x - end) * 0.3 : x}px`); // 端では重くする
+    } else view.style.translate = `0 ${Math.max(0, drag.d) / 2}px`;
   }, { passive: false });
   view.addEventListener('touchend', (e) => {
     if (!drag) return;
-    const { axis, dx, dy, page, time } = drag;
+    const { axis, d, trail } = drag;
     release();
     if (axis === 'x') {
-      const quick = Math.abs(dx) > 24 && Math.abs(dx) / (e.timeStamp - time) > 0.3;
-      const turn = quick || Math.abs(dx) > track.clientWidth * 0.25;
-      settleOn(Math.min(ids.length - 1, Math.max(0, page - (turn ? Math.sign(dx) : 0))));
-    } else if (axis === 'y' && view.matches('.fits') && dy > 80 && dy > Math.abs(dx) * 1.5) location.hash = out;
+      const p = trail[0]; // はなす直前の速さ
+      const speed = p ? (d - p.d) / Math.max(16, e.timeStamp - p.at) : 0;
+      const turn = Math.abs(speed) > 0.2 && Math.abs(d) > 12 ? speed * d > 0 : Math.abs(d) > track.clientWidth * 0.18;
+      const next = now - (turn ? Math.sign(d) : 0);
+      go(ids[next] ? next : now);
+    } else if (axis === 'y' && d > 74) location.hash = out;
   }, { passive: true });
   view.addEventListener('touchcancel', back, { passive: true });
   view.turn = (d) => go(now + d);
