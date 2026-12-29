@@ -318,6 +318,67 @@ async function articleView(id) {
   return view;
 }
 
+// ---- 朝8時の通知 ----
+const canPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const tell = async (path, endpoint) => {
+  const res = await fetch(index.push.url + path, { method: 'POST', body: endpoint });
+  if (!res.ok) throw new Error(`${path}: ${res.status}`);
+};
+const subscription = async () => (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();
+async function pushOn() {
+  // iPhone では、押した直後でないと許可を聞けない。ほかの処理より先に聞く
+  if (await Notification.requestPermission() !== 'granted') return false;
+  await navigator.serviceWorker.register('sw.js');
+  const reg = await navigator.serviceWorker.ready;
+  const key = Uint8Array.from(atob(index.push.key.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+  const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+  try { await tell('/on', sub.endpoint); } catch (err) { await sub.unsubscribe(); throw err; }
+  return true;
+}
+async function pushOff() {
+  const sub = await subscription();
+  if (!sub) return;
+  await sub.unsubscribe(); // 先に端末側を止める。宛先を消せなくても、次に送ったときに消える
+  await tell('/off', sub.endpoint).catch(() => {});
+}
+// 宛先は端末の都合で変わることがあるので、1日1回だけ知らせ直す
+async function keepPush() {
+  if (!index?.push || !canPush || state.told === today()) return;
+  const sub = await subscription();
+  if (!sub) return;
+  await tell('/on', sub.endpoint);
+  state.told = today();
+  save();
+}
+if (canPush) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data === 'cover') location.hash = '#/'; });
+
+function pushRow() {
+  if (!index.push) return null;
+  const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  const note = h('small', { role: 'status' }, '今日の記事が出たら、通知でお知らせします。');
+  const row = (end) => h('div', { class: 'push' }, h('div', {}, h('b', { id: 'push' }, '朝8時のお知らせ'), note), end);
+  // iPhone の Safari では、ホーム画面に追加するまで通知が使えない
+  if (!installed && apple) { note.replaceChildren('ホーム画面に追加すると使えます。'); return row(h('a', { href: '#/add' }, '追加のしかた')); }
+  if (!canPush) { note.textContent = 'この端末やブラウザでは使えません。'; return row(); }
+  const blocked = () => { note.textContent = '通知が許可されていません。端末の設定で、Fuuunの通知を許可してください。'; };
+  const toggle = h('button', { type: 'button', class: 'switch', role: 'switch', 'aria-labelledby': 'push', 'aria-checked': 'false', onclick: async () => {
+    const on = toggle.getAttribute('aria-checked') !== 'true';
+    toggle.disabled = true;
+    try {
+      if (!on) await pushOff();
+      else if (!await pushOn()) { if (Notification.permission === 'denied') blocked(); return; }
+      toggle.setAttribute('aria-checked', on);
+      note.textContent = on ? 'オンにしました。次の朝8時から届きます。' : 'オフにしました。';
+    } catch (err) {
+      console.error(err);
+      note.textContent = 'うまくいきませんでした。少し待って、もう一度お試しください。';
+    } finally { toggle.disabled = false; }
+  } });
+  if (Notification.permission === 'denied') blocked();
+  else subscription().then((sub) => toggle.setAttribute('aria-checked', Boolean(sub) && Notification.permission === 'granted')).catch(() => {});
+  return row(toggle);
+}
+
 function settingsView() {
   const first = !state.choices.length;
   const saved = first ? null : (pending() ?? choiceFor(today())).field;
@@ -366,6 +427,7 @@ function settingsView() {
           h('input', { type: 'radio', name: 'interest', id: `f-${key}`, value: key, checked: chosen === key, onchange: choose }),
           h('span', {}, h('b', {}, f.name.replace('・', '\n')), h('small', {}, f.hint))))),
       button),
+    !first && pushRow(),
     !first && dialog);
 }
 
@@ -433,4 +495,4 @@ async function sync() {
   } catch { /* つながらないときは、いまの画面のまま */ } finally { syncing = false; }
 }
 document.addEventListener('visibilitychange', sync);
-render().then(() => setInterval(sync, index?.preview ? 3000 : 10 * 60e3)); // 作っている間は、直した内容をすぐ映す
+render().then(() => { keepPush().catch(() => {}); setInterval(sync, index?.preview ? 3000 : 10 * 60e3); }); // 作っている間は、直した内容をすぐ映す

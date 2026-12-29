@@ -155,6 +155,18 @@ dialog > div { padding: 24px 20px 20px; }
 .choice { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 22px; }
 .quiet { background: none; color: var(--ink); border: 1px solid #555; }
 
+/* 朝の通知 */
+.push { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+.push b { display: block; font-size: 16px; font-weight: 600; }
+.push small { display: block; font-size: 13px; line-height: 1.5; color: var(--soft); word-break: auto-phrase; }
+.push a { flex: none; padding-block: 12px; font-size: 14px; }
+.switch { position: relative; flex: none; width: 52px; min-height: 44px; background: none; }
+.switch::before { content: ""; position: absolute; inset: 7px 0; border: 1px solid #777; border-radius: 15px; }
+.switch::after { content: ""; position: absolute; left: 5px; top: 12px; width: 20px; height: 20px; border-radius: 50%; background: var(--soft); transition: translate .15s; }
+.switch[aria-checked=true]::before { background: var(--ink); border-color: var(--ink); }
+.switch[aria-checked=true]::after { background: var(--bg); translate: 22px 0; }
+.switch:disabled { background: none; opacity: .5; }
+
 /* ホーム画面への追加のしかた */
 .how { list-style: none; padding: 0; margin-top: 18px; border-bottom: 1px solid var(--line); }
 .how li { display: flex; align-items: center; gap: 18px; padding: 18px 0; border-top: 1px solid var(--line); }
@@ -178,6 +190,7 @@ dialog > div { padding: 24px 20px 20px; }
   .home { padding-top: calc(26px + env(safe-area-inset-top)); }
   .home h1::after { margin-block: 9px; }
   .cover h2 { margin-top: 6px; }
+  .push { margin-top: 10px; padding-top: 8px; }
   .page { padding-bottom: 14px; }
   fieldset { margin-block: 8px 12px; }
   label span { min-height: 104px; padding: 8px; gap: 4px; }
