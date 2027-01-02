@@ -121,6 +121,9 @@ article .after { margin-top: .9em; word-break: auto-phrase; } /* 余韻は、ひ
 .rest ul { list-style: none; padding: 0; }
 .rest li a { display: block; padding: 7px 0; text-decoration: none; font-size: 15px; line-height: 1.5; word-break: auto-phrase; }
 .rest li span { display: block; font-size: 13px; color: var(--soft); }
+.rest { display: flex; flex-direction: column; }
+.days { margin-top: auto; padding-top: 10px; text-align: right; font-size: 14px; line-height: 20px; color: var(--soft); }
+@media (max-height: 700px) { .days { padding-top: 0; margin-bottom: -12px; } }
 
 /* 表紙から開く */
 @media (prefers-reduced-motion: no-preference) {
