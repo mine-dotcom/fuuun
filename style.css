@@ -57,7 +57,7 @@ nav { display: flex; gap: 22px; }
 .home nav a { display: grid; place-items: center; width: 48px; height: 44px; }
 .home nav svg { width: 25px; height: 25px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .home nav a:focus-visible { outline-color: #fff; outline-offset: -4px; }
-.days { position: absolute; top: calc(18px + env(safe-area-inset-top)); left: 28px; font-size: 20px; line-height: 44px; font-variant-numeric: tabular-nums; color: var(--soft); pointer-events: none; } /* 時計の印と同じ高さ */
+.days { position: absolute; top: calc(26px + env(safe-area-inset-top)); left: 28px; min-width: 28px; padding-inline: 3px; border: 1.5px solid; border-radius: 14px; font-size: 15px; font-weight: 500; line-height: 25px; font-variant-numeric: tabular-nums; color: var(--soft); pointer-events: none; } /* ①のような丸。時計の印と高さをそろえ、3桁からは横に伸びる */
 .home .add { position: absolute; z-index: 1; bottom: calc(13px + env(safe-area-inset-bottom)); padding: 12px 20px; font-size: 13px; line-height: 20px; color: var(--soft); text-decoration: none; }
 @media (max-height: 560px) { .press { top: 70%; scale: .8; } .mark { display: none; } }
 
