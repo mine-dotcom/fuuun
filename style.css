@@ -57,6 +57,7 @@ nav { display: flex; gap: 22px; }
 .home nav a { display: grid; place-items: center; width: 48px; height: 44px; }
 .home nav svg { width: 25px; height: 25px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .home nav a:focus-visible { outline-color: #fff; outline-offset: -4px; }
+.days { position: absolute; top: calc(18px + env(safe-area-inset-top)); left: 28px; font-size: 20px; line-height: 44px; font-variant-numeric: tabular-nums; color: var(--soft); pointer-events: none; } /* 時計の印と同じ高さ */
 .home .add { position: absolute; z-index: 1; bottom: calc(13px + env(safe-area-inset-bottom)); padding: 12px 20px; font-size: 13px; line-height: 20px; color: var(--soft); text-decoration: none; }
 @media (max-height: 560px) { .press { top: 70%; scale: .8; } .mark { display: none; } }
 
@@ -121,9 +122,6 @@ article .after { margin-top: .9em; word-break: auto-phrase; } /* 余韻は、ひ
 .rest ul { list-style: none; padding: 0; }
 .rest li a { display: block; padding: 7px 0; text-decoration: none; font-size: 15px; line-height: 1.5; word-break: auto-phrase; }
 .rest li span { display: block; font-size: 13px; color: var(--soft); }
-.rest { display: flex; flex-direction: column; }
-.days { margin-top: auto; padding-top: 10px; text-align: right; font-size: 14px; line-height: 20px; color: var(--soft); }
-@media (max-height: 700px) { .days { padding-top: 0; margin-bottom: -12px; } }
 
 /* 表紙から開く */
 @media (prefers-reduced-motion: no-preference) {

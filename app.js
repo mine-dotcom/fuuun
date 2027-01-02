@@ -110,6 +110,7 @@ async function homeView(date) {
       h('span', { class: 'name' }, index.fields[a.field].name),
       h('h2', {}, a.title)),
     h('span', { class: 'press', 'aria-hidden': 'true' }, 'tap'),
+    state.days && h('div', { class: 'days', role: 'img', 'aria-label': `読んだ日数 ${state.days.n}日` }, String(state.days.n)),
     a.icon && h('div', { class: 'mark' }, icon(a.icon)), // 絵は Tabler Icons（icons-license.txt）
     h('nav', {}, // よく使う順に上から
       h('a', { href: '#/past', 'aria-label': '昨日の3つ' }, icon(CLOCK)),
@@ -186,8 +187,7 @@ async function pastView() {
 }
 
 // まとめまで読んだ日の数。連続かどうかは見ないので、休んでも減らない
-const daysRead = () => (state.days?.n ?? 0) + (state.days?.last === today() ? 0 : 1);
-const countDay = () => { if (state.days?.last !== today()) { state.days = { n: daysRead(), last: today() }; save(); } };
+const countDay = () => { if (state.days?.last !== today()) { state.days = { n: (state.days?.n ?? 0) + 1, last: today() }; save(); } };
 
 // 記事：その日の3本とまとめを横に並べ、スライドでめくる
 async function articleView(id) {
@@ -234,7 +234,6 @@ async function articleView(id) {
     linkTo(i + 1, { class: 'next' },
       h('span', { class: 'kind' }, list[i + 1] ? `「${trio.theme}」を、${index.fields[list[i + 1].field].name}で見ると` : 'まとめ'),
       h('h2', {}, list[i + 1]?.title ?? '3つをつなぐ考え'))));
-  const days = h('p', { class: 'days' }, `${daysRead()}日目`);
   pages.push(h('section', { class: 'tie' },
     h('div', { class: 'theme' }, h('p', {}, '3つをつなぐ考え'), h('h1', {}, trio.theme)),
     h('div', { class: 'rest' },
@@ -242,8 +241,7 @@ async function articleView(id) {
       h('h2', {}, '覚えておきたい言葉'),
       h('p', { class: 'term' }, h('b', {}, trio.term), trio.termNote),
       h('h2', {}, '今日の3本'),
-      h('ul', {}, list.map((a, i) => h('li', {}, linkTo(i, {}, h('span', {}, index.fields[a.field].name), a.title)))),
-      days)));
+      h('ul', {}, list.map((a, i) => h('li', {}, linkTo(i, {}, h('span', {}, index.fields[a.field].name), a.title)))))));
 
   const bar = h('div', { class: 'bar' });
   const track = h('div', { class: 'track' }, pages);
@@ -253,7 +251,7 @@ async function articleView(id) {
       now > 0 && linkTo(now - 1, { class: 'back' }, '前の記事'),
       ids[now + 1] && linkTo(now + 1, { class: 'forth' }, list[now + 1] ? '次の記事' : 'まとめ')));
     read(ids[now]);
-    if (now === list.length) { countDay(); days.textContent = `${daysRead()}日目`; }
+    if (now === list.length) countDay();
     pages.forEach((p, i) => { p.inert = i !== now; }); // 見えていない記事は、読み上げやTabの対象から外す
   };
   show();
